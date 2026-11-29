@@ -114,3 +114,22 @@ Daily 07:30 → … → Make batches → Has jobs? ─yes→ Gemini score → Pa
 - **Full log:** every job scored, not just the ones sent, is appended to `evals/scored-jobs.csv` (date, score, market, title, company, location, reason, flags, link, id) for browsing in a spreadsheet.
 - **Secrets and personal data:** bot token in the n8n Telegram credential. Chat id in `profile/telegram-chat-id.txt` (git-ignored, read-only mount). Neither is in the workflow JSON.
 - **Tested Nov 24, 2026:** a scheduled production run (trigger temporarily set 5 minutes ahead) delivered the digest to Telegram. The PM confirmed receipt. One-off command-line runs (`n8n execute`) proved unreliable for the full workflow because they compete with the running instance's task runner, so tests now go through the schedule.
+
+## Reliability fix (Nov 29, 2026)
+**What went wrong:** from Nov 26 to Nov 28 no digest arrived and nothing was logged. *Gemini score* retried 3 times, 5 s apart, then **stopped the whole run** when Gemini answered 503 (overloaded for hours on Nov 26–28) or 429 (free daily quota used up). The 429s came from the **P3 and P4 evals using the same free quota** on those days.
+
+**Fix:**
+```
+Make batches → Gemini score (3.6 Flash, keeps going on error) → Main model failed? ─yes→ Gemini fallback (3.1 Flash Lite) ─┐
+                                                                                   └─no───────────────────────────────────┴→ Scores (merge) → Parse scores
+```
+- A failed batch is retried on **gemini-3.1-flash-lite**, which has its own free quota.
+- If both fail, the run **still sends the digest**; those jobs show as unscored, and the reason (e.g. "503 overloaded") is now written into `reason` in `scored-jobs.csv`.
+- *Parse scores* matches each answer back to its batch with n8n's paired items, because fallback answers arrive in a different order. Checked with a throwaway workflow for three cases: some, none and all batches failing.
+- The digest adds "ℹ️ N job(s) scored by the backup model" when the fallback was used.
+
+**Tested Nov 29 with two scheduled runs:**
+1. Main model **deliberately broken** (invalid model name): the run completed, 25 of 37 jobs were scored by the fallback, the digest was sent and logged. The second batch of 12 also failed on the fallback (reason not recorded yet, which led to the logging change above).
+2. Real setup: **all 12 previously unscored jobs scored by gemini-3.6-flash**, none unscored.
+
+**Recommended:** give JobPilot **its own Gemini API key in a separate Google Cloud project**, so evals in other projects can't use up its daily quota (free quotas are per project).

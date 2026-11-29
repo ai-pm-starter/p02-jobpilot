@@ -16,3 +16,6 @@ Real digests from 5 working days (P2-07). Every job sent in a digest is appended
 ## Results log
 | Date | Prompt/model version | Score | Notes |
 |---|---|---|---|
+
+## Eval window (P2-07)
+No digest ran Nov 26–28 (see the reliability fix in `docs/03-ai-design.md`). The 5-day window restarts on **Nov 29, 2026** and runs to **Dec 3**. Nov 29's rows come from the two test runs at 09:10 and 09:15, not the 07:30 schedule; the first was scored by the backup model.
